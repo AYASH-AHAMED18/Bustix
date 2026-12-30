@@ -1,0 +1,23 @@
+FROM node:20-alpine AS build
+WORKDIR /app
+RUN corepack enable
+
+FROM build AS deps
+COPY . .
+RUN pnpm install --frozen-lockfile
+RUN pnpm --filter @bustix/seat-layout --filter @bustix/shared-types --filter @bustix/shared-config --filter @bustix/validation build
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app ./
+ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
+ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
+RUN pnpm --filter @bustix/web build
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+RUN corepack enable
+ENV NODE_ENV=production
+COPY --from=builder /app ./
+EXPOSE 3000
+CMD ["pnpm", "--filter", "@bustix/web", "start"]

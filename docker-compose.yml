@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bustix
+      POSTGRES_PASSWORD: bustix
+      POSTGRES_DB: bustix
+    ports:
+      - "5432:5432"
+    volumes:
+      - bustix-pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - bustix-redisdata:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://bustix:bustix@postgres:5432/bustix?schema=public
+      REDIS_URL: redis://redis:6379
+      API_PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      - postgres
+      - redis
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      API_INTERNAL_URL: http://api:4000/api/v1
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:4000
+      JWT_ACCESS_SECRET: dev-access-secret-change-me-3f9a7c1e5b2d4f6a8c0e2b4d6f8a1c3e
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  bustix-pgdata:
+  bustix-redisdata:

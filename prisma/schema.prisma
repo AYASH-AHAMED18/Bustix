@@ -1,0 +1,600 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  BOOKING_STAFF
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum BusType {
+  NORMAL
+  SEMI_LUXURY
+  LUXURY
+  AC_SEMI_LUXURY
+  AC_LUXURY
+}
+
+enum SeatingTemplate {
+  STANDARD_2_2
+  LUXURY_2_1
+}
+
+enum BusStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum SeatCategory {
+  STANDARD
+  PREMIUM
+}
+
+enum SeatSide {
+  LEFT
+  RIGHT
+}
+
+enum SeatStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+  BLOCKED
+}
+
+enum SeatHoldStatus {
+  ACTIVE
+  CONSUMED
+  EXPIRED
+  RELEASED
+}
+
+enum RouteStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  PAYHERE
+  SANDBOX
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+  REFUND_PENDING
+  CANCELLED
+}
+
+enum PaymentTransactionType {
+  INITIATE
+  PAYMENT
+  NOTIFY
+  VERIFY
+  FAILURE
+  REFUND
+  CANCEL
+}
+
+enum TicketStatus {
+  ACTIVE
+  VOID
+}
+
+enum NotificationType {
+  BOOKING_CONFIRMED
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  BOOKING_CANCELLED
+  BOOKING_EXPIRED
+  JOURNEY_REMINDER
+  SCHEDULE_CHANGE
+  SCHEDULE_CANCELLED
+  REFUND_PROCESSED
+  WELCOME
+  PASSWORD_RESET
+  GENERAL
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        RoleName         @unique
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  description String
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  email               String               @unique
+  passwordHash        String
+  fullName            String
+  phone               String?
+  gender              String?
+  roleId              String
+  status              UserStatus           @default(ACTIVE)
+  emailVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  role                Role                 @relation(fields: [roleId], references: [id])
+  bookings            Booking[]
+  payments            Payment[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  notifications       Notification[]
+  seatHolds           SeatHold[]
+  auditLogs           AuditLog[]
+
+  @@index([roleId])
+  @@index([status])
+  @@unique([phone])
+}
+
+model RefreshToken {
+  id                  String    @id @default(cuid())
+  userId              String
+  tokenHash           String    @unique
+  familyId            String
+  expiresAt           DateTime  @db.Timestamptz(3)
+  revokedAt           DateTime? @db.Timestamptz(3)
+  replacedByTokenHash String?
+  ip                  String?
+  userAgent           String?
+  createdAt           DateTime  @default(now())
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime?
+  ip        String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model BusAmenity {
+  id    String @id @default(cuid())
+  name  String @unique
+  icon  String?
+  buses Bus[]
+}
+
+model Bus {
+  id                 String            @id @default(cuid())
+  name               String
+  registrationNumber String            @unique
+  busType            BusType
+  operatorName       String
+  totalSeats         Int
+  seatingTemplate    SeatingTemplate
+  status             BusStatus         @default(ACTIVE)
+  description        String?
+  images             String[]          @default([])
+  amenities          BusAmenity[]
+  seatLayout         SeatLayout?
+  seats              Seat[]
+  schedules          Schedule[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([status])
+  @@index([busType])
+}
+
+model SeatLayout {
+  id             String          @id @default(cuid())
+  busId          String          @unique
+  template       SeatingTemplate
+  totalSeats     Int
+  rows           Int
+  leftSeats      Int
+  aisleSeats     Int
+  rightSeats     Int
+  lengthM        Float
+  widthM         Float
+  heightM        Float
+  aisleWidthM    Float
+  rowPitchM      Float
+  frontZoneM     Float
+  rearZoneM      Float
+  seatWidthM     Float
+  seatDepthM     Float
+  config         Json
+  version        Int             @default(1)
+  generatedAt    DateTime        @default(now())
+  bus            Bus             @relation(fields: [busId], references: [id], onDelete: Cascade)
+  seats          Seat[]
+}
+
+model Seat {
+  id            String         @id @default(cuid())
+  busId         String
+  layoutId      String
+  seatNumber    String
+  seatLetter    String
+  row           Int
+  column        Int
+  positionIndex Int
+  side          SeatSide
+  category      SeatCategory   @default(STANDARD)
+  x             Float
+  z             Float
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  bus           Bus            @relation(fields: [busId], references: [id], onDelete: Cascade)
+  layout        SeatLayout     @relation(fields: [layoutId], references: [id], onDelete: Cascade)
+  scheduleSeats ScheduleSeat[]
+
+  @@unique([busId, seatNumber])
+  @@index([busId, isActive])
+  @@index([layoutId])
+}
+
+model Route {
+  id               String      @id @default(cuid())
+  name             String
+  origin           String
+  destination      String
+  distanceKm       Decimal?    @db.Decimal(6, 1)
+  estimatedMinutes Int
+  description      String?
+  status           RouteStatus @default(ACTIVE)
+  stops            RouteStop[]
+  schedules        Schedule[]
+  fares            Fare[]
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([origin, destination])
+  @@index([status])
+}
+
+model RouteStop {
+  id            String  @id @default(cuid())
+  routeId       String
+  name          String
+  sequence      Int
+  offsetMinutes Int?
+  route         Route   @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, sequence])
+  @@index([routeId])
+}
+
+model Schedule {
+  id                String                 @id @default(cuid())
+  busId             String
+  routeId           String
+  departAt          DateTime               @db.Timestamptz(3)
+  arriveAt          DateTime               @db.Timestamptz(3)
+  status            ScheduleStatus         @default(SCHEDULED)
+  notes             String?
+  recurringGroupId  String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  bus               Bus                    @relation(fields: [busId], references: [id])
+  route             Route                  @relation(fields: [routeId], references: [id])
+  scheduleSeats     ScheduleSeat[]
+  fareOverrides     ScheduleFareOverride[]
+  bookings          Booking[]
+
+  @@index([routeId, departAt])
+  @@index([busId, departAt])
+  @@index([status, departAt])
+  @@index([recurringGroupId])
+}
+
+model ScheduleSeat {
+  id              String            @id @default(cuid())
+  scheduleId      String
+  seatId          String
+  status          SeatStatus        @default(AVAILABLE)
+  holdExpiresAt   DateTime?         @db.Timestamptz(3)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  schedule        Schedule          @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  seat            Seat              @relation(fields: [seatId], references: [id])
+  holds           SeatHold[]
+  bookingPassengers BookingPassenger[]
+
+  @@unique([scheduleId, seatId])
+  @@index([scheduleId, status])
+}
+
+model SeatHold {
+  id            String         @id @default(cuid())
+  scheduleSeatId String
+  userId        String?
+  guestSessionId String?
+  status        SeatHoldStatus @default(ACTIVE)
+  expiresAt     DateTime       @db.Timestamptz(3)
+  releasedAt    DateTime?      @db.Timestamptz(3)
+  consumedAt    DateTime?      @db.Timestamptz(3)
+  createdAt     DateTime       @default(now())
+  scheduleSeat  ScheduleSeat   @relation(fields: [scheduleSeatId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([scheduleSeatId, status])
+  @@index([expiresAt, status])
+  @@index([userId])
+  @@index([guestSessionId])
+}
+
+model Fare {
+  id                      String       @id @default(cuid())
+  routeId                 String
+  busType                 BusType
+  seatCategory            SeatCategory
+  basePrice               Decimal      @db.Decimal(10, 2)
+  discountPercent         Decimal      @default(0) @db.Decimal(5, 2)
+  discountLabel           String?
+  holidaySurchargePercent Decimal      @default(0) @db.Decimal(5, 2)
+  holidayLabel            String?
+  active                  Boolean      @default(true)
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+  route                   Route        @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, busType, seatCategory])
+  @@index([routeId])
+}
+
+model ScheduleFareOverride {
+  id                      String       @id @default(cuid())
+  scheduleId              String
+  seatCategory            SeatCategory
+  price                   Decimal?     @db.Decimal(10, 2)
+  discountPercent         Decimal      @default(0) @db.Decimal(5, 2)
+  discountLabel           String?
+  holidaySurchargePercent Decimal      @default(0) @db.Decimal(5, 2)
+  holidayLabel            String?
+  note                    String?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+  schedule                Schedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, seatCategory])
+}
+
+model PromoCode {
+  id                String    @id @default(cuid())
+  code              String    @unique
+  description       String?
+  discountPercent   Decimal   @db.Decimal(5, 2)
+  maxDiscountAmount Decimal?  @db.Decimal(10, 2)
+  minSpend          Decimal?  @db.Decimal(10, 2)
+  active            Boolean   @default(true)
+  validFrom         DateTime? @db.Timestamptz(3)
+  validTo           DateTime? @db.Timestamptz(3)
+  usageLimit        Int?
+  usedCount         Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  bookings          Booking[]
+}
+
+model Booking {
+  id                 String             @id @default(cuid())
+  reference          String             @unique
+  userId             String?
+  guestSessionId     String?
+  guestTokenHash     String?            @unique
+  scheduleId         String
+  status             BookingStatus      @default(PENDING)
+  seatsCount         Int
+  subtotal           Decimal            @db.Decimal(10, 2)
+  discountAmount     Decimal            @default(0) @db.Decimal(10, 2)
+  surchargeAmount    Decimal            @default(0) @db.Decimal(10, 2)
+  promoDiscount      Decimal            @default(0) @db.Decimal(10, 2)
+  promoCode          String?
+  bookingFee         Decimal            @default(0) @db.Decimal(10, 2)
+  totalAmount        Decimal            @db.Decimal(10, 2)
+  refundAmount       Decimal            @default(0) @db.Decimal(10, 2)
+  currency           String             @default("LKR")
+  contactEmail       String
+  contactPhone       String
+  priceSnapshot      Json
+  expiresAt          DateTime?          @db.Timestamptz(3)
+  confirmedAt        DateTime?          @db.Timestamptz(3)
+  cancelledAt        DateTime?          @db.Timestamptz(3)
+  cancellationReason String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  schedule           Schedule           @relation(fields: [scheduleId], references: [id])
+  promo              PromoCode?         @relation(fields: [promoCode], references: [code])
+  passengers         BookingPassenger[]
+  payment            Payment?
+  ticket             Ticket?
+
+  @@index([userId])
+  @@index([guestSessionId])
+  @@index([scheduleId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model BookingPassenger {
+  id             String       @id @default(cuid())
+  bookingId      String
+  fullName       String
+  email          String
+  phone          String
+  gender         String?
+  nicPassport    String?
+  seatNumber     String
+  scheduleSeatId String
+  activeSeatKey  String?      @unique
+  price          Decimal      @db.Decimal(10, 2)
+  seatCategory   SeatCategory
+  createdAt      DateTime     @default(now())
+  booking        Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  scheduleSeat   ScheduleSeat @relation(fields: [scheduleSeatId], references: [id])
+
+  @@index([bookingId])
+  @@index([email])
+  @@index([scheduleSeatId])
+}
+
+model Payment {
+  id             String               @id @default(cuid())
+  bookingId      String               @unique
+  userId         String?
+  provider       PaymentProvider
+  amount         Decimal              @db.Decimal(10, 2)
+  currency       String               @default("LKR")
+  status         PaymentStatus        @default(PENDING)
+  providerRef    String?              @unique
+  checkoutToken  String               @unique
+  failureReason  String?
+  checkoutUrl    String?
+  paidAt         DateTime?            @db.Timestamptz(3)
+  refundedAmount Decimal              @default(0) @db.Decimal(10, 2)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  booking        Booking              @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  transactions   PaymentTransaction[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([userId])
+}
+
+model PaymentTransaction {
+  id            String                 @id @default(cuid())
+  paymentId     String
+  type          PaymentTransactionType
+  status        String
+  amount        Decimal                @db.Decimal(10, 2)
+  providerTxnId String?
+  reference     String?
+  payload       Json?
+  createdAt     DateTime               @default(now())
+  payment       Payment                @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([providerTxnId])
+}
+
+model Ticket {
+  id               String       @id @default(cuid())
+  bookingId        String       @unique
+  ticketNumber     String       @unique
+  verificationCode String       @unique
+  status           TicketStatus @default(ACTIVE)
+  issuedAt         DateTime     @default(now())
+  booking          Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  handled   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
